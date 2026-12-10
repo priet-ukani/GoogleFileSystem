@@ -1,17 +1,13 @@
+"""Legacy constants mapped to environment-driven GFS settings."""
+from gfs.settings import Settings
 
-# GFS Configuration
-
-# Master Server Configuration
-MASTER_HOST = "127.0.0.1"
-MASTER_PORT = 50052
-METADATA_STORE = "gfs_metadata.db"
-OPERATION_LOG = "gfs_op.log"
-LEASE_TIME_SECONDS = 60
-HEARTBEAT_INTERVAL_SECONDS = 10
-REPLICATION_FACTOR = 1
-
-# Chunk Server Configuration
-CHUNK_SIZE_BYTES = 64 * 1024  # 64 KB
-
-# Client Configuration
+_settings = Settings.from_env()
+MASTER_HOST = _settings.master_host
+MASTER_PORT = _settings.master_port
+METADATA_STORE = _settings.metadata_path
+OPERATION_LOG = "state/operations.log"
+LEASE_TIME_SECONDS = _settings.lease_seconds
+HEARTBEAT_INTERVAL_SECONDS = _settings.heartbeat_interval
+REPLICATION_FACTOR = _settings.replication_factor
+CHUNK_SIZE_BYTES = _settings.chunk_size
 CLIENT_CHUNK_CACHE_TTL_SECONDS = 60

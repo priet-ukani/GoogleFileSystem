@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "educational-gfs"
+version = "2.0.0"
+description = "A lease-based, replicated distributed file-system simulator"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "Flask>=3.0,<4",
+  "requests>=2.31,<3",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0,<9", "pytest-cov>=5.0,<7", "ruff>=0.6,<1"]
+
+[project.scripts]
+gfs-master = "gfs.master:run_master"
+gfs-client = "gfs.client:main"
+
+[tool.setuptools.packages.find]
+include = ["gfs*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
