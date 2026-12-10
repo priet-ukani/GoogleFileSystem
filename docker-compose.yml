@@ -1,0 +1,60 @@
+services:
+  master:
+    build: .
+    command: ["python", "-m", "gfs.master"]
+    environment:
+      GFS_MASTER_HOST: 0.0.0.0
+      GFS_MASTER_PORT: 50052
+      GFS_MASTER_URL: http://master:50052
+      GFS_METADATA_PATH: /var/lib/gfs/master.sqlite3
+      GFS_REPLICATION_FACTOR: 2
+    ports:
+      - "50052:50052"
+    volumes:
+      - master-state:/var/lib/gfs
+    restart: unless-stopped
+
+  chunk-1:
+    build: .
+    command: ["python", "-m", "gfs.chunk_server", "50061", "/var/lib/gfs"]
+    environment:
+      GFS_MASTER_URL: http://master:50052
+      GFS_CHUNK_URL: http://chunk-1:50061
+      GFS_REPLICATION_FACTOR: 2
+    depends_on:
+      - master
+    volumes:
+      - chunk-1-state:/var/lib/gfs
+    restart: unless-stopped
+
+  chunk-2:
+    build: .
+    command: ["python", "-m", "gfs.chunk_server", "50062", "/var/lib/gfs"]
+    environment:
+      GFS_MASTER_URL: http://master:50052
+      GFS_CHUNK_URL: http://chunk-2:50062
+      GFS_REPLICATION_FACTOR: 2
+    depends_on:
+      - master
+    volumes:
+      - chunk-2-state:/var/lib/gfs
+    restart: unless-stopped
+
+  chunk-3:
+    build: .
+    command: ["python", "-m", "gfs.chunk_server", "50063", "/var/lib/gfs"]
+    environment:
+      GFS_MASTER_URL: http://master:50052
+      GFS_CHUNK_URL: http://chunk-3:50063
+      GFS_REPLICATION_FACTOR: 2
+    depends_on:
+      - master
+    volumes:
+      - chunk-3-state:/var/lib/gfs
+    restart: unless-stopped
+
+volumes:
+  master-state:
+  chunk-1-state:
+  chunk-2-state:
+  chunk-3-state:
