@@ -8,7 +8,6 @@ import requests
 from flask import Flask, jsonify, request, send_file, send_from_directory
 
 from gfs.client import GFSClient
-
 from gfs.metadata import MetadataStore
 from gfs.settings import Settings
 
