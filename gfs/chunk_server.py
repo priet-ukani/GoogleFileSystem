@@ -29,9 +29,12 @@ def create_chunk_app(port, data_dir, settings=None, server_id=None):
     server_id = server_id or load_server_id(data_dir)
     store = ChunkStore(data_dir, settings.chunk_size)
     app = Flask(__name__)
-    app.config.update(GFS_SETTINGS=settings, GFS_SERVER_ID=server_id,
-                      GFS_STORE=store,
-                      GFS_URL=os.getenv("GFS_CHUNK_URL", f"http://127.0.0.1:{port}").rstrip("/"))
+    app.config.update(
+        GFS_SETTINGS=settings,
+        GFS_SERVER_ID=server_id,
+        GFS_STORE=store,
+        GFS_URL=os.getenv("GFS_CHUNK_URL", f"http://127.0.0.1:{port}").rstrip("/"),
+    )
 
     @app.get("/health")
     def health():
@@ -49,14 +52,21 @@ def create_chunk_app(port, data_dir, settings=None, server_id=None):
     def apply_replica():
         body = request.get_json(silent=True) or {}
         try:
-            valid = requests.get(settings.master_url.rstrip("/") + "/v1/leases/validate",
-                params={"handle": body["handle"], "primary_id": body["primary_id"],
-                        "epoch": int(body["lease_epoch"])},
-                timeout=settings.request_timeout)
+            valid = requests.get(
+                settings.master_url.rstrip("/") + "/v1/leases/validate",
+                params={
+                    "handle": body["handle"],
+                    "primary_id": body["primary_id"],
+                    "epoch": int(body["lease_epoch"]),
+                },
+                timeout=settings.request_timeout,
+            )
             if valid.status_code != 200:
                 return jsonify({"error": "stale_lease"}), 409
-            result = store.apply(body["handle"], body["operation_id"], body["kind"],
-                                 int(body["offset"]), decode_bytes(body["data"]))
+            result = store.apply(
+                body["handle"], body["operation_id"], body["kind"],
+                int(body["offset"]), decode_bytes(body["data"]),
+            )
             return jsonify(result)
         except requests.RequestException as exc:
             return jsonify({"error": str(exc)}), 503
@@ -68,24 +78,34 @@ def create_chunk_app(port, data_dir, settings=None, server_id=None):
         body = request.get_json(silent=True) or {}
         try:
             handle, epoch = body["handle"], int(body["lease_epoch"])
-            valid = requests.get(settings.master_url.rstrip("/") + "/v1/leases/validate",
+            valid = requests.get(
+                settings.master_url.rstrip("/") + "/v1/leases/validate",
                 params={"handle": handle, "primary_id": server_id, "epoch": epoch},
-                timeout=settings.request_timeout)
+                timeout=settings.request_timeout,
+            )
             if valid.status_code != 200:
                 return jsonify({"error": "stale_lease"}), 409
             for replica in body.get("replicas", []):
                 if replica["server_id"] == server_id:
                     continue
-                response = requests.post(replica["url"].rstrip("/") + "/v1/internal/apply",
-                    json={"handle": handle, "primary_id": server_id, "lease_epoch": epoch,
-                          "operation_id": body["operation_id"], "kind": body["kind"],
-                          "offset": int(body["offset"]), "data": body["data"]},
-                    timeout=settings.request_timeout)
+                response = requests.post(
+                    replica["url"].rstrip("/") + "/v1/internal/apply",
+                    json={
+                        "handle": handle, "primary_id": server_id, "lease_epoch": epoch,
+                        "operation_id": body["operation_id"], "kind": body["kind"],
+                        "offset": int(body["offset"]), "data": body["data"],
+                    },
+                    timeout=settings.request_timeout,
+                )
                 if response.status_code != 200:
-                    return jsonify({"error": "replica_write_failed",
-                                    "replica": replica["server_id"]}), 503
-            result = store.apply(handle, body["operation_id"], body["kind"],
-                                 int(body["offset"]), decode_bytes(body["data"]))
+                    return jsonify({
+                        "error": "replica_write_failed",
+                        "replica": replica["server_id"],
+                    }), 503
+            result = store.apply(
+                handle, body["operation_id"], body["kind"],
+                int(body["offset"]), decode_bytes(body["data"]),
+            )
             return jsonify(result)
         except requests.RequestException as exc:
             return jsonify({"error": str(exc)}), 503
@@ -110,8 +130,10 @@ def create_chunk_app(port, data_dir, settings=None, server_id=None):
     def replicate():
         body = request.get_json(silent=True) or {}
         try:
-            response = requests.get(body["source_url"].rstrip("/") +
-                f"/v1/internal/snapshot/{body['handle']}", timeout=settings.request_timeout * 2)
+            response = requests.get(
+                body["source_url"].rstrip("/") + f"/v1/internal/snapshot/{body['handle']}",
+                timeout=settings.request_timeout * 2,
+            )
             response.raise_for_status()
             store.install_snapshot(response.json())
             return jsonify({"status": "replicated"})
@@ -123,26 +145,35 @@ def create_chunk_app(port, data_dir, settings=None, server_id=None):
 
 
 def register_and_heartbeat(app):
-    settings, store = app.config["GFS_SETTINGS"], app.config["GFS_STORE"]
-    server_id, url = app.config["GFS_SERVER_ID"], app.config["GFS_URL"]
+    settings = app.config["GFS_SETTINGS"]
+    store = app.config["GFS_STORE"]
+    server_id = app.config["GFS_SERVER_ID"]
+    url = app.config["GFS_URL"]
     master = settings.master_url.rstrip("/")
+
     while True:
         try:
-            response = requests.post(master + "/v1/servers/register",
+            response = requests.post(
+                master + "/v1/servers/register",
                 json={"server_id": server_id, "url": url, "chunks": store.list_chunks()},
-                timeout=settings.request_timeout)
+                timeout=settings.request_timeout,
+            )
             response.raise_for_status()
             break
         except requests.RequestException:
             logger.warning("Waiting for master registration")
             time.sleep(settings.heartbeat_interval)
+
     while True:
         try:
-            response = requests.post(master + "/v1/servers/heartbeat",
+            response = requests.post(
+                master + "/v1/servers/heartbeat",
                 json={"server_id": server_id, "chunks": store.list_chunks()},
-                timeout=settings.request_timeout)
+                timeout=settings.request_timeout,
+            )
             if response.status_code == 409:
-                return register_and_heartbeat(app)
+                # The master restarted and lost the registration; return to registration.
+                break
             response.raise_for_status()
         except requests.RequestException:
             logger.warning("Heartbeat failed")

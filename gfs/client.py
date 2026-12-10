@@ -10,12 +10,12 @@ from gfs.settings import Settings
 class GFSClient:
     """Client for the educational GFS service."""
 
-    def __init__(self, master_url: str | None = None, settings: Settings | None = None):
+    def __init__(self, master_url=None, settings=None):
         self.settings = settings or Settings.from_env()
         self.master_url = (master_url or self.settings.master_url).rstrip("/")
         self.session = requests.Session()
 
-    def _request(self, method: str, path: str, **kwargs):
+    def _request(self, method, path, **kwargs):
         response = self.session.request(
             method, self.master_url + path,
             timeout=self.settings.request_timeout, **kwargs,
@@ -23,7 +23,7 @@ class GFSClient:
         response.raise_for_status()
         return response
 
-    def create(self, path: str) -> bool:
+    def create(self, path):
         try:
             response = self._request("POST", "/v1/files", json={"path": path})
             return response.status_code == 201
@@ -32,20 +32,19 @@ class GFSClient:
                 return False
             raise
 
-    def ls(self, prefix: str = "/"):
+    def ls(self, prefix="/"):
         return self._request("GET", "/v1/files", params={"prefix": prefix}).json()["files"]
 
-    def get_file_info(self, path: str):
+    def get_file_info(self, path):
         return self._request("GET", "/v1/files/info", params={"path": path}).json()
 
-    def _locate(self, path: str, chunk_index: int):
+    def _locate(self, path, chunk_index):
         return self._request(
             "POST", "/v1/chunks/locate",
             json={"path": path, "index": chunk_index},
         ).json()
 
-    def _write_part(self, path: str, chunk_index: int, kind: str, offset: int, payload: bytes,
-                    operation_id: str):
+    def _write_part(self, path, chunk_index, kind, offset, payload, operation_id):
         location = self._locate(path, chunk_index)
         lease = location["lease"]
         body = {
@@ -55,7 +54,7 @@ class GFSClient:
             "offset": offset,
             "data": encode_bytes(payload),
             "operation_id": operation_id,
-            "replicas": [replica["url"] for replica in location["replicas"]],
+            "replicas": location["replicas"],
         }
         response = requests.post(
             lease["primary_url"].rstrip("/") + "/v1/chunks/write",
@@ -64,7 +63,7 @@ class GFSClient:
         response.raise_for_status()
         return response.json()
 
-    def write(self, path: str, data: bytes | str, offset: int = 0) -> bool:
+    def write(self, path, data, offset=0):
         payload = data.encode("utf-8") if isinstance(data, str) else bytes(data)
         if offset < 0:
             raise ValueError("offset must be non-negative")
@@ -82,51 +81,42 @@ class GFSClient:
                 path, chunk_index, "write", chunk_offset, part, uuid.uuid4().hex
             )
             cursor += size
-        new_length = offset + len(payload)
-        self._request("PUT", "/v1/files/length", json={"path": path, "length": new_length})
+        self._request(
+            "PUT", "/v1/files/length",
+            json={"path": path, "length": offset + len(payload)},
+        )
         return True
 
-    def append(self, path: str, data: bytes | str, request_id: str | None = None) -> int:
+    def append(self, path, data, request_id=None):
         payload = data.encode("utf-8") if isinstance(data, str) else bytes(data)
         if not payload:
             return int(self.get_file_info(path)["length"])
+        if len(payload) > self.settings.chunk_size:
+            raise ValueError("append payload must fit within one configured chunk")
         request_id = request_id or uuid.uuid4().hex
+        digest = hashlib.sha256(payload).hexdigest()
+        reservation = self._request(
+            "POST", "/v1/appends/reserve",
+            json={
+                "path": path, "request_id": request_id,
+                "size": len(payload), "digest": digest,
+            },
+        ).json()
+        start = int(reservation["offset"])
         chunk_size = self.settings.chunk_size
-        cursor = 0
-        start = None
-        while cursor < len(payload):
-            info = self.get_file_info(path)
-            logical_end = int(info["length"])
-            if cursor:
-                logical_end = max(logical_end, start + cursor)
-            chunk_offset = logical_end % chunk_size
-            size = min(len(payload) - cursor, chunk_size - chunk_offset)
-            part = payload[cursor:cursor + size]
-            part_id = f"{request_id}:{cursor}:{size}"
-            digest = hashlib.sha256(part).hexdigest()
-            reservation = self._request(
-                "POST", "/v1/appends/reserve",
-                json={
-                    "path": path, "request_id": part_id,
-                    "size": len(part), "digest": digest,
-                },
-            ).json()
-            part_offset = int(reservation["offset"])
-            if start is None:
-                start = part_offset
-            # If a prior reservation is pending, its end is the next append position.
-            chunk_index, chunk_offset = divmod(part_offset, chunk_size)
-            self._write_part(path, chunk_index, "append", chunk_offset, part, part_id)
-            self._request(
-                "POST", "/v1/appends/complete",
-                json={"path": path, "request_id": part_id},
-            )
-            cursor += size
-        return int(start)
+        chunk_index, chunk_offset = divmod(start, chunk_size)
+        operation_id = request_id
+        self._write_part(
+            path, chunk_index, "append", chunk_offset, payload, operation_id
+        )
+        self._request(
+            "POST", "/v1/appends/complete",
+            json={"path": path, "request_id": request_id},
+        )
+        return start
 
-    def read(self, path: str, offset: int = 0, length: int = -1) -> bytes:
-        info = self.get_file_info(path)
-        file_length = int(info["length"])
+    def read(self, path, offset=0, length=-1):
+        file_length = int(self.get_file_info(path)["length"])
         if offset < 0 or length < -1:
             raise ValueError("offset must be non-negative and length must be -1 or non-negative")
         if offset >= file_length or length == 0:
@@ -142,7 +132,10 @@ class GFSClient:
             location = self._locate(path, chunk_index)
             errors = []
             urls = [location["lease"]["primary_url"]]
-            urls.extend(r["url"] for r in location["replicas"] if r["url"] not in urls)
+            urls.extend(
+                replica["url"] for replica in location["replicas"]
+                if replica["url"] not in urls
+            )
             read_data = None
             for url in urls:
                 try:
