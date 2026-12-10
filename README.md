@@ -20,6 +20,28 @@ The implementation is intentionally small enough to study while exposing real di
 
 > **Scope:** this is a learning project, not a production filesystem. The master is a single metadata authority; HTTP is used for node-to-node communication; security, consensus, large-scale streaming, and production-grade consistency guarantees are outside the current scope. See [Design and limitations](docs/DESIGN.md).
 
+## Web console
+
+The master exposes a lightweight browser dashboard at **http://localhost:50052/**. It is designed for local development and demonstrations, and provides:
+
+- A live cluster summary: active storage nodes, file count, under-replicated chunks, and configured replication factor.
+- A namespace browser with file sizes, path filtering, and download actions.
+- File creation and browser-based uploads (up to 16 MB per request).
+- Storage-node heartbeat and endpoint visibility, refreshed automatically.
+- Responsive layouts for desktop and mobile screens.
+
+Start the cluster with Docker Compose:
+
+~~~bash
+docker compose up --build
+~~~
+
+Then open [http://localhost:50052](http://localhost:50052). You can also start the master and chunk servers using the individual commands documented below.
+
+The dashboard talks to the master's HTTP API. Browser uploads are written through the same GFS client path as CLI writes, so data is chunked and sent through the active primary/replica flow. Downloads use the normal client read path and replica fallback.
+
+> **Security note:** the demo API and dashboard do not implement user authentication, authorization, TLS termination, or per-user quotas. Run this stack on a trusted local/development network only; do not expose its ports to the public internet.
+
 ## Architecture
 
 ~~~mermaid

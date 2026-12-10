@@ -9,3 +9,5 @@ COPY gfs ./gfs
 RUN pip install --no-cache-dir .
 
 EXPOSE 50052 50061 50062 50063
+
+COPY ui ./ui

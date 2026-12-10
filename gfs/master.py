@@ -1,5 +1,6 @@
 import logging
 import threading
+from pathlib import Path
 import time
 
 import requests
@@ -9,6 +10,7 @@ from gfs.metadata import MetadataStore
 from gfs.settings import Settings
 
 logger = logging.getLogger(__name__)
+UI_DIRECTORY = Path(__file__).resolve().parent.parent / "ui"
 
 
 def create_master_app(settings=None, store=None):

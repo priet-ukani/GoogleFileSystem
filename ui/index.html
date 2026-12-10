@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101722">
+  <meta name="description" content="GFS distributed storage dashboard">
+  <title>GFS Console · Distributed Storage</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/ui/styles.css">
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <a class="brand" href="/"><span class="brand-mark">G</span><span>GFS<span class="brand-muted"> / CONSOLE</span></span></a>
+      <div class="nav-label">WORKSPACE</div>
+      <a class="nav-item active" href="#overview"><span>◫</span> Overview</a>
+      <a class="nav-item" href="#files"><span>▤</span> File browser</a>
+      <a class="nav-item" href="#nodes"><span>◉</span> Storage nodes</a>
+      <div class="sidebar-bottom">
+        <div class="sidebar-status"><span class="pulse"></span><span>Master endpoint</span></div>
+        <code id="master-url">/</code>
+        <p>Educational distributed storage system</p>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div><div class="eyebrow">DISTRIBUTED STORAGE / CONTROL PLANE</div><h1>Storage overview</h1></div>
+        <div class="top-actions"><span class="live-pill"><i></i> Live status</span><button class="icon-button" id="refresh" aria-label="Refresh dashboard">↻</button></div>
+      </header>
+
+      <section class="welcome">
+        <div><div class="eyebrow light">CLUSTER CONTROL CENTER</div><h2>Your files, distributed.<br><em>Your cluster, visible.</em></h2><p>Browse stored objects, move data into the cluster, and keep an eye on the storage nodes serving it.</p></div>
+        <div class="welcome-art" aria-hidden="true"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="core">GFS</div><span class="node node-a"></span><span class="node node-b"></span><span class="node node-c"></span></div>
+      </section>
+
+      <section class="stats-grid" id="overview" aria-label="Cluster summary">
+        <article class="stat-card"><div class="stat-head"><span>Registered nodes</span><b>01</b></div><strong id="node-count">—</strong><small>Active storage servers</small></article>
+        <article class="stat-card"><div class="stat-head"><span>Stored files</span><b>02</b></div><strong id="file-count">—</strong><small>Objects in namespace</small></article>
+        <article class="stat-card"><div class="stat-head"><span>Under-replicated</span><b>03</b></div><strong id="repair-count">—</strong><small>Chunks needing replicas</small></article>
+        <article class="stat-card"><div class="stat-head"><span>Replication target</span><b>04</b></div><strong id="replication">—</strong><small>Configured copies per chunk</small></article>
+      </section>
+
+      <section class="content-grid">
+        <article class="panel file-panel" id="files">
+          <div class="panel-heading"><div><div class="eyebrow">NAMESPACE</div><h3>File browser</h3></div><button class="text-button" id="reload-files">Refresh list ↗</button></div>
+          <div class="toolbar">
+            <label class="search-box"><span>⌕</span><input id="search" type="search" placeholder="Search file paths…" autocomplete="off"></label>
+            <button class="primary-button" id="new-file">＋ New file</button>
+          </div>
+          <div class="table-wrap"><table><thead><tr><th>NAME / PATH</th><th>SIZE</th><th>TYPE</th><th></th></tr></thead><tbody id="file-rows"><tr><td colspan="4" class="empty">Loading namespace…</td></tr></tbody></table></div>
+          <div class="panel-footer"><span id="file-summary">Waiting for master…</span><span class="mono">NAMESPACE / ROOT</span></div>
+        </article>
+
+        <article class="panel transfer-panel">
+          <div class="panel-heading"><div><div class="eyebrow">DATA MOVEMENT</div><h3>Upload a file</h3></div><span class="upload-icon">↑</span></div>
+          <form id="upload-form">
+            <label class="dropzone" for="upload-file" id="dropzone"><span class="upload-cloud">↑</span><strong>Drop a file here</strong><span>or <u>browse from your computer</u></span><small id="selected-file">Maximum upload size: 16 MB</small><input id="upload-file" name="file" type="file" required></label>
+            <label class="field-label" for="upload-path">Destination path</label><input class="text-input" id="upload-path" name="path" placeholder="/documents/report.pdf" required>
+            <button class="primary-button full-button" type="submit" id="upload-submit">Upload to cluster <span>→</span></button>
+            <p class="form-message" id="upload-message" role="status"></p>
+          </form>
+          <div class="transfer-note"><span>◇</span><p>Files are split into chunks and routed through a leased primary with synchronous replica writes.</p></div>
+        </article>
+      </section>
+
+      <section class="panel nodes-panel" id="nodes">
+        <div class="panel-heading"><div><div class="eyebrow">INFRASTRUCTURE</div><h3>Storage nodes</h3></div><span class="subtle" id="last-updated">Not refreshed yet</span></div>
+        <div id="node-list" class="node-list"><div class="empty">Waiting for heartbeat information…</div></div>
+      </section>
+      <footer><span>GFS CONSOLE <b>·</b> EDUCATIONAL BUILD</span><span>Metadata authority · SQLite WAL</span></footer>
+    </main>
+  </div>
+  <dialog id="create-dialog"><form method="dialog" id="create-form"><div class="eyebrow">NAMESPACE</div><h3>Create a file</h3><p>Choose a path for the new object.</p><label class="field-label" for="new-path">File path</label><input class="text-input" id="new-path" placeholder="/notes/hello.txt" required><div class="dialog-actions"><button class="secondary-button" value="cancel">Cancel</button><button class="primary-button" id="create-submit" value="default">Create file →</button></div><p class="form-message" id="create-message" role="status"></p></form></dialog>
+  <script src="/ui/app.js" defer></script>
+</body>
+</html>
