@@ -1,7 +1,7 @@
 import logging
 import threading
-from pathlib import Path
 import time
+from pathlib import Path
 
 import requests
 from flask import Flask, jsonify, request
