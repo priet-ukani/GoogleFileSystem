@@ -1,10 +1,13 @@
+import io
 import logging
 import threading
 import time
 from pathlib import Path
 
 import requests
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, request, send_file, send_from_directory
+
+from gfs.client import GFSClient
 
 from gfs.metadata import MetadataStore
 from gfs.settings import Settings
@@ -17,7 +20,20 @@ def create_master_app(settings=None, store=None):
     settings = settings or Settings.from_env()
     store = store or MetadataStore(settings.metadata_path, settings.replication_factor, settings.lease_seconds)
     app = Flask(__name__)
-    app.config.update(GFS_SETTINGS=settings, GFS_STORE=store)
+    app.config.update(
+        GFS_SETTINGS=settings,
+        GFS_STORE=store,
+        GFS_CLIENT_FACTORY=lambda: GFSClient(settings=settings),
+    )
+    app.config["MAX_CONTENT_LENGTH"] = 16 * 1024 * 1024
+
+    @app.get("/")
+    def dashboard():
+        return send_from_directory(UI_DIRECTORY, "index.html")
+
+    @app.get("/ui/<path:asset>")
+    def dashboard_asset(asset):
+        return send_from_directory(UI_DIRECTORY, asset)
 
     @app.get("/health")
     def health():
@@ -25,8 +41,11 @@ def create_master_app(settings=None, store=None):
 
     @app.get("/v1/cluster")
     def cluster():
-        return jsonify({"live_servers": store.live_servers(),
-                        "under_replicated_chunks": len(store.under_replicated_chunks())})
+        return jsonify({
+            "live_servers": store.live_servers(),
+            "under_replicated_chunks": len(store.under_replicated_chunks()),
+            "replication_factor": settings.replication_factor,
+        })
 
     @app.post("/v1/servers/register")
     def register():
@@ -66,6 +85,55 @@ def create_master_app(settings=None, store=None):
     def file_info():
         result = store.file_info(request.args.get("path", ""))
         return (jsonify(result), 200) if result else (jsonify({"error": "not_found"}), 404)
+
+    @app.post("/v1/files/upload")
+    def upload_file():
+        uploaded = request.files.get("file")
+        path = request.form.get("path", "").strip()
+        if uploaded is None or not uploaded.filename:
+            return jsonify({"error": "file_required"}), 400
+        try:
+            payload = uploaded.read()
+            client = app.config["GFS_CLIENT_FACTORY"]()
+            if not client.create(path):
+                return jsonify({"error": "file_exists"}), 409
+            if payload:
+                client.write(path, payload)
+            return jsonify({"status": "uploaded", "path": path, "length": len(payload)}), 201
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
+        except (requests.RequestException, RuntimeError) as exc:
+            logger.exception("File upload failed")
+            return jsonify({"error": str(exc)}), 503
+
+    @app.get("/v1/files/download")
+    def download_file():
+        path = request.args.get("path", "")
+        try:
+            client = app.config["GFS_CLIENT_FACTORY"]()
+            client.get_file_info(path)
+            payload = client.read(path)
+            filename = path.rsplit("/", 1)[-1] or "download"
+            return send_file(
+                io.BytesIO(payload),
+                mimetype="application/octet-stream",
+                as_attachment=True,
+                download_name=filename,
+                max_age=0,
+            )
+        except requests.HTTPError as exc:
+            status = exc.response.status_code if exc.response is not None else 503
+            if status == 404:
+                return jsonify({"error": "not_found"}), 404
+            logger.exception("File download failed")
+            return jsonify({"error": "storage_read_failed"}), 503
+        except (ValueError, RuntimeError, requests.RequestException) as exc:
+            logger.exception("File download failed")
+            return jsonify({"error": str(exc)}), 400 if isinstance(exc, ValueError) else 503
+
+    @app.errorhandler(413)
+    def file_too_large(_error):
+        return jsonify({"error": "file_too_large_max_16_mb"}), 413
 
     @app.put("/v1/files/length")
     def update_length():
